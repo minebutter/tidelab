@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const cookieParser = require('cookie-parser');
 const crypto = require('crypto');
 const path = require('path');
+const user = require('./models/user');
 
 dotenv.config();
 
