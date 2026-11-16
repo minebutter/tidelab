@@ -18,6 +18,21 @@ mongoose.connect(process.env.MONGODB_URI, { useNewUrlParser: true, useUnifiedTop
     .then(() => console.log('MongoDB connected'))
     .catch(err => console.error('MongoDB connection error:', err));
 
+function checkAuth(req, res, next) {
+    const sessionCookie = req.cookies.session;
+
+    if (!sessionCookie) {
+        return res.redirect('/login.html');
+    }
+
+    User.findOne({ sessionCookie }, (err, user) => {
+        if (err || !user) {
+            return res.redirect('/login.html');
+        }
+        req.user = user;  //  user data
+        next();
+    });
+}
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
