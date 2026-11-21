@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidelab | 3D Physics Sandbox</title>
+<link rel="stylesheet" href="index.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">≈</span><div><h1>Tidelab</h1><small>3D physics sandbox</small></div></div>
+  <div class="actions">
+    <button class="primary" id="play">Run</button><button id="step">Step</button><button id="rewind">Rewind</button>
+    <button id="save">Save .json</button><button id="load">Load .json</button><input id="file" type="file" accept=".txt,text/plain,application/json" hidden>
+  </div>
+</header>
+<main>
+  <div id="view" aria-label="3D island viewport">
+    <span class="overlay" id="state">Loading scene…</span>
+    <button id="camera">Reset camera</button>
+    <span class="overlay" id="status" role="status">Drag to orbit · Scroll to zoom · Click to select</span>
+  </div>
+  <aside aria-label="Level editor">
+    <section><h2>Add a shape</h2><div id="palette"></div></section>
+    <section><h2>Scene objects <small id="count"></small></h2><div id="objects"></div></section>
+    <section>
+      <h2>Properties</h2><p id="empty" class="muted">Select an object to edit its properties.</p>
+      <form id="inspector" hidden>
+        <div id="fields" class="fields"></div>
+        <small id="readout"></small>
+        <div class="actions"><button class="primary" type="submit">Apply</button><button id="duplicate" type="button">Duplicate</button><button class="danger" id="remove" type="button">Delete</button></div>
+      </form>
+    </section>
+    <section>
+      <h2>World</h2>
+      <div class="fields">
+        <label>Gravity (m/s²)<input id="gravity" type="number" min="0" max="50" step="any" value="9.81"></label>
+        <label>Water (kg/m³)<input id="waterDensity" type="number" min="0" max="20000" step="any" value="1025"></label>
+      </div>
+      <div class="actions"><button id="demo">Restore demo</button><button id="clear">Clear objects</button></div>
+    </section>
+    <details>
+      <summary>Controls and physics</summary>
+      <p>Click an object to select it. While paused, left-drag the selected object across the view. Hold Shift and drag up to move it farther away, or down to bring it closer. Drag elsewhere to orbit, right-drag to pan, and scroll to zoom. Space runs or pauses. Delete removes the selected object.</p>
+      <p>Run and Step capture a starting layout. Rewind restores that layout. Save exports the current layout and world settings as plain text. Object positions and rotations are saved. Loaded objects start at rest.</p>
+      <p>Density mode keeps density fixed during resizing. Mass mode keeps mass fixed. Rotation uses degrees about X, Y, and Z. Position refers to each shape’s origin. The water surface is at Y = 0.</p>
+      <p>Buoyancy uses sampled submerged volume, and water drag slows motion. The rendered ripples are decorative. The seabed is at Y = −10.</p>
+    </details>
+  </aside>
+</main>
+<script src="main.js"></script>
+
+<!-- Bundled THREE dependency (MIT). -->
+<script src="three.js"></script>
+
+<!-- Bundled CANNON dependency (MIT). -->
+<script src="cannon.js"></script>
+</body>
+</html>
