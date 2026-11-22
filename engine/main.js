@@ -696,7 +696,8 @@ function startTidelab() {
   };
   $('demo').onclick = () => {
     if (objects.size && !confirm('Replace the current layout with the demo?')) return;
-    replaceLevel(demoLevel());
+    import('./accounts.js').then(({ connectAccounts }) => connectAccounts(snapshot, level => replaceLevel(validateLevel(level)))).catch(error => status(error.message));
+  replaceLevel(demoLevel());
     status('Restored demo.');
   };
   $('clear').onclick = () => {
@@ -818,6 +819,7 @@ function startTidelab() {
   });
   canvas.addEventListener('lostpointercapture', endDrag);
 
+  import('./accounts.js').then(({ connectAccounts }) => connectAccounts(snapshot, level => replaceLevel(validateLevel(level)))).catch(error => status(error.message));
   replaceLevel(demoLevel());
   let lastFrame = performance.now();
   function animate(now) {
