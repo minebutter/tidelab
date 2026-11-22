@@ -20,6 +20,11 @@ const Save = mongoose.model('Save', new mongoose.Schema({
   level: { type: mongoose.Schema.Types.Mixed, required: true }
 }, { timestamps: true }));
 const app = express();
+
+if (process.env.TRUST_PROXY) {
+  app.set('trust proxy', process.env.TRUST_PROXY.split(',').map(address => address.trim()));
+}
+
 app.use(express.json({ limit: '2mb' }));
 app.use(session({
   secret: process.env.SESSION_SECRET,

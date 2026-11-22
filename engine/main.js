@@ -696,8 +696,7 @@ function startTidelab() {
   };
   $('demo').onclick = () => {
     if (objects.size && !confirm('Replace the current layout with the demo?')) return;
-    import('./accounts.js').then(({ connectAccounts }) => connectAccounts(snapshot, level => replaceLevel(validateLevel(level)))).catch(error => status(error.message));
-  replaceLevel(demoLevel());
+    replaceLevel(demoLevel());
     status('Restored demo.');
   };
   $('clear').onclick = () => {
