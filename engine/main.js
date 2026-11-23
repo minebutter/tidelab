@@ -16,7 +16,7 @@ function startTidelab() {
   const $ = id => document.getElementById(id);
   const toRad = Math.PI / 180;
   const timestep = 1 / 60;
-  const maxObjects = 150;
+  const maxObjects = 1500;
   const islandRadius = 12;
   const scene = new THREE.Scene();
   const SCENE_COLORS = {
