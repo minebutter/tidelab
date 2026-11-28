@@ -17,7 +17,9 @@ function startTidelab() {
   const toRad = Math.PI / 180;
   const timestep = 1 / 60;
   const maxObjects = 150;
-  const islandRadius = 12;
+  const defaultIslandRadius = 12;
+  const maxIslandRadius = 36;
+  let islandRadius = defaultIslandRadius;
   const scene = new THREE.Scene();
   const SCENE_COLORS = {
     sky: '#a5d1d9', sand: '#dfc793', grass: '#82ad76', rock: '#7b776c',
@@ -29,8 +31,21 @@ function startTidelab() {
     cylinder:  { name: 'Cylinder', glyph: '⬒', dimensions: { radius: 0.8, height: 1.8 }, color: '#58b9ed' },
     cone:      { name: 'Cone', glyph: '▲', dimensions: { radius: 1, height: 2 }, color: '#ffd677' },
     wedge:     { name: 'Wedge', glyph: '◢', dimensions: { width: 2.2, height: 1.4, depth: 1.8 }, color: '#e9a9ef' },
-    pyramid:   { name: 'Pyramid', glyph: '◆', dimensions: { width: 2, height: 2, depth: 2 }, color: '#bb9bf4' }
+    pyramid:   { name: 'Pyramid', glyph: '◆', dimensions: { width: 2, height: 2, depth: 2 }, color: '#bb9bf4' },
+    ragdoll:   { name: 'Ragdoll', glyph: '⚝', dimensions: { scale: 1 }, color: '#51cbb9' }
   };
+  // All offsets and joint anchors are in torso-local meters at scale 1.
+  const RAGDOLL_PARTS = [
+    { type: 'box', dimensions: { width: 2, height: 2.6, depth: 1.14 }, offset: [0, 0, 0] },
+    { type: 'sphere', dimensions: { radius: 0.68 }, offset: [0, 1.98, 0], anchor: [0, 1.3, 0], angle: 35 },
+    ...[-1, 1].flatMap(side => [
+      { type: 'box', dimensions: { width: 0.58, height: 1.76, depth: 0.68 },
+        offset: [side * 1.36, 0.14, 0], anchor: [side * 1.10, 0.92, 0], angle: 80 },
+      { type: 'box', dimensions: { width: 0.72, height: 2.14, depth: 0.84 },
+        offset: [side * 0.54, -2.37, 0], anchor: [side * 0.54, -1.3, 0], angle: 60 }
+    ])
+  ];
+  const ragdollHeightBelowTorso = 1.72;
   const view = $('view');
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -41,14 +56,36 @@ function startTidelab() {
   view.append(renderer.domElement);
   scene.background = new THREE.Color(SCENE_COLORS.sky);
   scene.fog = new THREE.FogExp2(SCENE_COLORS.sky, 0.009);
-  const camera = new THREE.PerspectiveCamera(41, 1, 0.1, 350);
+  const camera = new THREE.PerspectiveCamera(41, 1, 0.1, 900);
   const target = new THREE.Vector3();
   let azimuth, elevation, distance;
+  const axes = ['x', 'y', 'z'].map(key => {
+    const group = $('axes').querySelector('[data-axis="' + key + '"]');
+    const direction = new THREE.Vector3();
+    direction[key] = 1;
+    return { direction, line: group.querySelector('line'), tip: group.querySelector('circle'), label: group.querySelector('text') };
+  });
+  const inverseCamera = new THREE.Quaternion();
+  const screenAxis = new THREE.Vector3();
+  function updateAxes() {
+    inverseCamera.copy(camera.quaternion).invert();
+    for (const { direction, line, tip, label } of axes) {
+      screenAxis.copy(direction).applyQuaternion(inverseCamera);
+      const x = 40 + screenAxis.x * 24;
+      const y = 40 - screenAxis.y * 24;
+      line.setAttribute('x2', x);
+      line.setAttribute('y2', y);
+      tip.setAttribute('cx', x);
+      tip.setAttribute('cy', y);
+      label.setAttribute('x', 40 + screenAxis.x * 32);
+      label.setAttribute('y', 40 - screenAxis.y * 32);
+    }
+  }
   function resetCamera() {
     target.set(0, 0, 0);
     azimuth = 0.66;
     elevation = 0.64;
-    distance = 43;
+    distance = 43 * Math.max(1, islandRadius / defaultIslandRadius);
     updateCamera();
   }
   function updateCamera() {
@@ -58,6 +95,7 @@ function startTidelab() {
       target.z + distance * Math.cos(azimuth) * Math.cos(elevation)
     );
     camera.lookAt(target);
+    updateAxes();
   }
   resetCamera();
   new ResizeObserver(() => {
@@ -86,6 +124,7 @@ function startTidelab() {
     body.position.set(x, y, z);
     body.quaternion.setFromEuler(pitch, 0, 0);
     world.addBody(body);
+    return body;
   }
   const island = new THREE.Mesh(
     new THREE.CylinderGeometry(islandRadius, 13.2, 3.2, 64, 1),
@@ -94,10 +133,13 @@ function startTidelab() {
   island.position.y = -0.75;
   island.receiveShadow = true;
   scene.add(island);
-  const islandCollider = new CANNON.Cylinder(islandRadius, 13.2, 3.2, 64);
-  // The tapered coast uses its actual face normals for contact tests.
-  islandCollider.uniqueAxes = null;
-  addGround(islandCollider, 0, -0.75, 0);
+  function createIslandCollider(radius) {
+    const collider = new CANNON.Cylinder(radius, radius * 1.1, 3.2, 64);
+    // The tapered coast uses its actual face normals for contact tests.
+    collider.uniqueAxes = null;
+    return addGround(collider, 0, -0.75, 0);
+  }
+  let islandBody = createIslandCollider(islandRadius);
   addGround(new CANNON.Plane(), 0, -10, 0, -Math.PI / 2);
 
   const meadow = new THREE.Mesh(new THREE.CircleGeometry(9.5, 96), new THREE.MeshStandardMaterial({ color: SCENE_COLORS.grass }));
@@ -107,10 +149,11 @@ function startTidelab() {
   scene.add(meadow);
 
   // The plane uses procedural ripples and a shoreline based on distance to the island center.
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.ShaderMaterial({
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
       time: { value: 0 },
+      shoreline: { value: islandRadius * 1.0265625 },
       deep: { value: new THREE.Color(SCENE_COLORS.deep) },
       shallow: { value: new THREE.Color(SCENE_COLORS.shallow) },
       foam: { value: new THREE.Color(SCENE_COLORS.foam) },
@@ -123,12 +166,12 @@ function startTidelab() {
         gl_Position = projectionMatrix * viewMatrix * vec4(worldPoint, 1.0);
       }`,
     fragmentShader: `
-      uniform float time;
+      uniform float time, shoreline;
       uniform vec3 deep, shallow, foam, sky;
       varying vec3 worldPoint;
       void main() {
         vec2 p = worldPoint.xz;
-        float shore = length(p) - 12.32;
+        float shore = length(p) - shoreline;
         float wave = sin(p.x * 1.7 + p.y * 0.8 + time * 1.2)
                    + sin(p.x * 0.77 - p.y * 1.8 - time * 0.8);
         vec3 color = mix(shallow, deep, smoothstep(0.0, 34.0, shore));
@@ -146,6 +189,7 @@ function startTidelab() {
   scene.add(ocean);
 
   // Thin inlaid rings mark distances without introducing physical obstacles.
+  const rings = [];
   for (const radius of [3, 6, 9.13]) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(radius - 0.018, radius + 0.018, 96),
@@ -154,6 +198,34 @@ function startTidelab() {
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.862;
     scene.add(ring);
+    rings.push(ring);
+  }
+
+  function setIslandRadius(radius) {
+    $('islandRadius').value = radius;
+    if (radius === islandRadius) return;
+    const previousRadius = islandRadius;
+    islandRadius = radius;
+    const scale = radius / defaultIslandRadius;
+    island.scale.set(scale, 1, scale);
+    meadow.scale.set(scale, scale, 1);
+    for (const ring of rings) ring.scale.set(scale, scale, 1);
+    ocean.material.uniforms.shoreline.value = radius * 1.0265625;
+    world.removeBody(islandBody);
+    islandBody = createIslandCollider(radius);
+    distance = clamp(distance * radius / previousRadius, 5, maxCameraDistance());
+    updateCamera();
+    wakeObjects();
+  }
+
+  function maxCameraDistance() {
+    return 132 * Math.max(1, islandRadius / defaultIslandRadius / 2);
+  }
+
+  function wakeObjects() {
+    for (const entry of objects.values()) {
+      for (const { body } of entry.parts) body.wakeUp();
+    }
   }
 
   function shapeVolume(type, d) {
@@ -164,6 +236,8 @@ function startTidelab() {
       case 'cone': return Math.PI * d.radius ** 2 * d.height / 3;
       case 'wedge': return d.width * d.height * d.depth / 2;
       case 'pyramid': return d.width * d.height * d.depth / 3;
+      case 'ragdoll':
+        return RAGDOLL_PARTS.reduce((sum, part) => sum + shapeVolume(part.type, part.dimensions), 0) * d.scale ** 3;
     }
   }
   function polyhedron(type, d) {
@@ -273,44 +347,109 @@ function startTidelab() {
   selectionBox.visible = false;
   scene.add(selectionBox);
 
-  function addObject(data, id = nextId++, motion) {
-    const { geometry, collider } = buildShape(data.type, data.dimensions);
+  function createPart(data, id, type, dimensions, mass) {
+    const { geometry, collider } = buildShape(type, dimensions);
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.55 }));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.id = id;
     const body = new CANNON.Body({
-      mass: data.fixed ? 0 : data.mass,
+      mass: data.fixed ? 0 : mass,
       shape: collider,
       material: new CANNON.Material({ friction: Math.sqrt(data.friction), restitution: Math.sqrt(data.bounce) }),
       linearDamping: 0.035,
       angularDamping: 0.12
     });
+    const volume = shapeVolume(type, dimensions);
+    const sampling = buoyancySamples(type, dimensions, geometry);
+    world.addBody(body);
+    return { mesh, body, volume, ...sampling };
+  }
+
+  function addObject(data, id = nextId++, previous) {
+    const ragdoll = data.type === 'ragdoll';
+    const parts = ragdoll ? createRagdollParts(data, id) : [
+      createPart(data, id, data.type, data.dimensions, data.mass)
+    ];
+    const { body } = parts[0];
     body.position.set(...data.position);
     body.quaternion.setFromEuler(...data.rotation.map(value => value * toRad), 'XYZ');
-    if (motion && !data.fixed) {
-      body.velocity.copy(motion.velocity);
-      body.angularVelocity.copy(motion.angularVelocity);
+
+    const joints = ragdoll ? connectRagdoll(data, parts) : [];
+    const mesh = ragdoll ? new THREE.Group() : parts[0].mesh;
+    if (ragdoll) mesh.add(...parts.map(part => part.mesh));
+    if (previous && !data.fixed) {
+      parts.forEach((part, index) => {
+        part.body.velocity.copy(previous.parts[index].body.velocity);
+        part.body.angularVelocity.copy(previous.parts[index].body.angularVelocity);
+      });
     }
-    const volume = shapeVolume(data.type, data.dimensions);
-    const sampling = buoyancySamples(data.type, data.dimensions, geometry);
-    world.addBody(body);
     scene.add(mesh);
-    objects.set(id, { data, mesh, body, volume, ...sampling });
+    objects.set(id, { data, mesh, body, parts, joints });
     syncMesh(objects.get(id));
     return id;
   }
+  function createRagdollParts(data, id) {
+    const scale = data.dimensions.scale;
+    const volume = shapeVolume('ragdoll', data.dimensions);
+    return RAGDOLL_PARTS.map(part => {
+      const dimensions = Object.fromEntries(Object.entries(part.dimensions).map(([key, size]) => [key, size * scale]));
+      const mass = data.mass * shapeVolume(part.type, dimensions) / volume;
+      return createPart(data, id, part.type, dimensions, mass);
+    });
+  }
+
+  function connectRagdoll(data, parts) {
+    const torso = parts[0].body;
+    const scale = data.dimensions.scale;
+    return parts.slice(1).map(({ body }, index) => {
+      const part = RAGDOLL_PARTS[index + 1];
+      const pose = data.limbPose?.[index];
+      const offset = new CANNON.Vec3(...(pose?.offset ?? part.offset)).scale(scale);
+      const rotation = pose ? new CANNON.Quaternion(...pose.rotation) : new CANNON.Quaternion();
+      torso.pointToWorldFrame(offset, body.position);
+      torso.quaternion.mult(rotation, body.quaternion);
+
+      const pivotA = new CANNON.Vec3(...part.anchor).scale(scale);
+      const pivotB = new CANNON.Vec3(...part.offset).scale(scale);
+      pivotA.vsub(pivotB, pivotB);
+      const axis = new CANNON.Vec3(...part.offset).unit();
+      if (data.fixed) return null;
+      const joint = new CANNON.ConeTwistConstraint(torso, body, {
+        pivotA, pivotB, axisA: axis, axisB: axis,
+        angle: part.angle * toRad, twistAngle: 35 * toRad, collideConnected: false
+      });
+      world.addConstraint(joint);
+      return joint;
+    }).filter(Boolean);
+  }
+
+  function captureLimbPose(entry) {
+    const { body: torso, parts, data } = entry;
+    const inverse = torso.quaternion.conjugate();
+    return parts.slice(1).map(({ body }) => {
+      const offset = torso.pointToLocalFrame(body.position).scale(1 / data.dimensions.scale);
+      const rotation = inverse.mult(body.quaternion);
+      return { offset: [offset.x, offset.y, offset.z], rotation: [rotation.x, rotation.y, rotation.z, rotation.w] };
+    });
+  }
+
   function removeObject(id) {
     const entry = objects.get(id);
     if (!entry) return;
-    world.removeBody(entry.body);
+    for (const joint of entry.joints) world.removeConstraint(joint);
+    for (const { body, mesh } of entry.parts) {
+      world.removeBody(body);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     scene.remove(entry.mesh);
-    entry.mesh.geometry.dispose();
-    entry.mesh.material.dispose();
     objects.delete(id);
   }
-  function syncMesh({ mesh, body }) {
-    mesh.position.copy(body.position);
-    mesh.quaternion.copy(body.quaternion);
+  function syncMesh({ parts }) {
+    for (const { mesh, body } of parts) {
+      mesh.position.copy(body.position);
+      mesh.quaternion.copy(body.quaternion);
+    }
   }
   const sampleOffset = new CANNON.Vec3();
   const lift = new CANNON.Vec3();
@@ -350,7 +489,9 @@ function startTidelab() {
     body.angularVelocity.scale(1 - 0.025 * fraction, body.angularVelocity);
   }
   function tick() {
-    for (const entry of objects.values()) applyWater(entry);
+    for (const entry of objects.values()) {
+      for (const part of entry.parts) applyWater(part);
+    }
     world.step(timestep);
   }
 
@@ -377,7 +518,10 @@ function startTidelab() {
     }
     const volume = shapeVolume(value.type, dimensions);
     const amount = numberInRange(value[value.mode], 0.00001, 10000000000, value.mode);
+    const limbPose = value.type === 'ragdoll' && value.limbPose !== undefined
+      ? validateLimbPose(value.limbPose) : undefined;
     return {
+      ...(limbPose && { limbPose }),
       type: value.type, name: value.name.trim(), dimensions, color: value.color,
       fixed: value.fixed, mode: value.mode,
       density: value.mode === 'density' ? amount : amount / volume,
@@ -387,15 +531,29 @@ function startTidelab() {
       position: [...value.position], rotation: [...value.rotation]
     };
   }
+  function validateLimbPose(poses) {
+    if (!Array.isArray(poses) || poses.length !== RAGDOLL_PARTS.length - 1) throw new Error('Invalid ragdoll pose.');
+    return Array.from(poses, pose => {
+      if (!Array.isArray(pose?.offset) || pose.offset.length !== 3 ||
+          !Array.isArray(pose.rotation) || pose.rotation.length !== 4) throw new Error('Invalid ragdoll limb pose.');
+      const offset = Array.from(pose.offset, value => numberInRange(value, -20, 20, 'Limb offset'));
+      const rotation = Array.from(pose.rotation, value => numberInRange(value, -1.001, 1.001, 'Limb rotation'));
+      const length = Math.hypot(...rotation);
+      if (length < 0.99 || length > 1.01) throw new Error('Invalid ragdoll limb rotation.');
+      return { offset, rotation: rotation.map(value => value / length) };
+    });
+  }
+
   function snapshot() {
     const quaternion = new THREE.Quaternion();
     const euler = new THREE.Euler();
     return {
-      format: 'tidelab', version: 1, gravity: -world.gravity.y, waterDensity,
-      objects: Array.from(objects.values(), ({ data, body }) => ({
-        ...data,
-        position: [body.position.x, body.position.y, body.position.z],
-        rotation: euler.setFromQuaternion(quaternion.copy(body.quaternion), 'XYZ').toArray().slice(0, 3)
+      format: 'tidelab', version: 1, gravity: -world.gravity.y, waterDensity, islandRadius,
+      objects: Array.from(objects.values(), entry => ({
+        ...entry.data,
+        ...(entry.data.type === 'ragdoll' && { limbPose: captureLimbPose(entry) }),
+        position: [entry.body.position.x, entry.body.position.y, entry.body.position.z],
+        rotation: euler.setFromQuaternion(quaternion.copy(entry.body.quaternion), 'XYZ').toArray().slice(0, 3)
           .map(value => value / toRad)
       }))
     };
@@ -408,6 +566,8 @@ function startTidelab() {
     return {
       gravity: numberInRange(level.gravity, 0, 50, 'Gravity'),
       waterDensity: numberInRange(level.waterDensity, 0, 20000, 'Water density'),
+      islandRadius: numberInRange(level.islandRadius === undefined ? defaultIslandRadius : level.islandRadius,
+        2, maxIslandRadius, 'Island radius'),
       objects: level.objects.map(validateObject)
     };
   }
@@ -419,6 +579,7 @@ function startTidelab() {
     selected = null;
     world.gravity.y = -level.gravity;
     waterDensity = level.waterDensity;
+    setIslandRadius(level.islandRadius);
     $('gravity').value = level.gravity;
     $('waterDensity').value = waterDensity;
     for (const data of level.objects) addObject(data);
@@ -459,7 +620,7 @@ function startTidelab() {
   }
   function demoLevel() {
     return {
-      gravity: 9.81, waterDensity: 1025,
+      gravity: 9.81, waterDensity: 1025, islandRadius: defaultIslandRadius,
       objects: [
         defaults('box', { name: 'Amber crate', position: [-3, 1.6, 1], rotation: [0, 18, 0] }),
         defaults('wedge', { name: 'Launch ramp', position: [1, 1.52, 2.6], rotation: [0, -16, 0], fixed: true, dimensions: { width: 4, height: 2, depth: 2.6 } }),
@@ -497,13 +658,16 @@ function startTidelab() {
       if (!canAdd()) return;
       const x = clamp(target.x, -1000, 1000);
       const z = clamp(target.z, -1000, 1000);
+      const spawnClearance = type === 'ragdoll' ? ragdollHeightBelowTorso + 0.2 : 1.6;
       let y = 3.2;
       // Stack spawns above any object already covering the spawn point.
       for (const entry of objects.values()) {
-        entry.body.updateAABB();
-        const { lowerBound, upperBound } = entry.body.aabb;
-        if (x >= lowerBound.x - 1 && x <= upperBound.x + 1 && z >= lowerBound.z - 1 && z <= upperBound.z + 1) {
-          y = Math.max(y, upperBound.y + 1.6);
+        for (const { body } of entry.parts) {
+          body.updateAABB();
+          const { lowerBound, upperBound } = body.aabb;
+          if (x >= lowerBound.x - 1 && x <= upperBound.x + 1 && z >= lowerBound.z - 1 && z <= upperBound.z + 1) {
+            y = Math.max(y, upperBound.y + spawnClearance);
+          }
         }
       }
       selectObject(addObject(defaults(type, { name: shape.name + ' ' + nextId, position: [x, y, z] })));
@@ -568,7 +732,7 @@ function startTidelab() {
     field('Color', 'color', { type: 'color', value: data.color });
     field('Mass control', 'mode', { choices: [['density', 'Density'], ['mass', 'Mass']], value: data.mode });
     for (const [key, value] of Object.entries(data.dimensions)) {
-      field(key[0].toUpperCase() + key.slice(1) + ' (m)', key, { value, min: 0.15, max: 15 });
+      field(key === 'scale' ? 'Scale (×)' : key[0].toUpperCase() + key.slice(1) + ' (m)', key, { value, min: 0.15, max: 15 });
     }
     const density = field('Density (kg/m³)', 'density', { value: data.density, min: 0.00001, max: 10000000000 });
     const mass = field('Mass (kg)', 'mass', { value: data.mass, min: 0.00001, max: 10000000000 });
@@ -621,8 +785,9 @@ function startTidelab() {
         const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().copy(entry.body.quaternion), 'XYZ');
         data.rotation = [euler.x, euler.y, euler.z].map(value => value / toRad);
       }
+      if (data.type === 'ragdoll') data.limbPose = captureLimbPose(entry);
       removeObject(selected);
-      addObject(data, selected, entry.body);
+      addObject(data, selected, entry);
       refreshEditor();
       status('Updated ' + data.name + '.');
     } catch (error) {
@@ -641,11 +806,16 @@ function startTidelab() {
   $('remove').onclick = deleteSelection;
   $('duplicate').onclick = () => {
     if (!canAdd()) return;
-    const { body, data } = objects.get(selected);
+    const entry = objects.get(selected);
+    const { body, data } = entry;
     const rotation = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().copy(body.quaternion), 'XYZ');
+    const objectHeight = data.type === 'ragdoll'
+      ? new THREE.Box3().setFromObject(entry.mesh).getSize(new THREE.Vector3()).y
+      : body.boundingRadius * 2;
     selectObject(addObject({
       ...data, name: (data.name.slice(0, 43) + ' copy'),
-      position: [body.position.x, body.position.y + body.boundingRadius * 2 + 0.25, body.position.z],
+      ...(data.type === 'ragdoll' && { limbPose: captureLimbPose(entry) }),
+      position: [body.position.x, body.position.y + objectHeight + 0.25, body.position.z],
       rotation: [rotation.x / toRad, rotation.y / toRad, rotation.z / toRad]
     }));
     status('Duplicated object.');
@@ -657,7 +827,7 @@ function startTidelab() {
         const value = numberInRange(input.valueAsNumber, 0, max, id === 'gravity' ? 'Gravity' : 'Water density');
         if (id === 'gravity') world.gravity.y = -value;
         else waterDensity = value;
-        for (const { body } of objects.values()) body.wakeUp();
+        wakeObjects();
         $('fields').oninput?.();
       } catch (error) {
         input.value = id === 'gravity' ? -world.gravity.y : waterDensity;
@@ -665,6 +835,16 @@ function startTidelab() {
       }
     });
   }
+
+  $('islandRadius').addEventListener('change', event => {
+    const input = event.currentTarget;
+    try {
+      setIslandRadius(numberInRange(input.valueAsNumber, 2, maxIslandRadius, 'Island radius'));
+    } catch (error) {
+      input.value = islandRadius;
+      status(error.message);
+    }
+  });
 
   // Simulation transport and viewport interaction.
   function updateTransport() {
@@ -730,7 +910,7 @@ function startTidelab() {
     pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.top) / bounds.height * 2);
     camera.updateMatrixWorld();
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects([island, ...Array.from(objects.values(), entry => entry.mesh)]);
+    const hits = raycaster.intersectObjects([island, ...Array.from(objects.values(), entry => entry.mesh)], true);
     return hits[0]?.object.userData.id ?? null;
   }
 
@@ -753,10 +933,16 @@ function startTidelab() {
       objectPosition.addScaledVector(cameraUp, -dy * unitsPerPixel);
     }
 
-    body.position.copy(objectPosition.clampScalar(-1000000, 1000000));
-    body.aabbNeedsUpdate = true;
+    objectPosition.clampScalar(-1000000, 1000000).sub(body.position);
+    for (const part of entry.parts) {
+      const partBody = part.body;
+      partBody.position.x += objectPosition.x;
+      partBody.position.y += objectPosition.y;
+      partBody.position.z += objectPosition.z;
+      partBody.aabbNeedsUpdate = true;
+      partBody.wakeUp();
+    }
     world.broadphase.dirty = true;
-    body.wakeUp();
     syncMesh(entry);
     const form = $('inspector').elements;
     for (const axis of ['x', 'y', 'z']) {
@@ -768,7 +954,7 @@ function startTidelab() {
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
     if (dragStart?.object) return;
-    distance = clamp(distance * Math.exp(event.deltaY * 0.001), 5, 132);
+    distance = clamp(distance * Math.exp(event.deltaY * 0.001), 5, maxCameraDistance());
     updateCamera();
   }, { passive: false });
   canvas.addEventListener('pointerdown', event => {

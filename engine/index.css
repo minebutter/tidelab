@@ -31,6 +31,12 @@ canvas { display: block; touch-action: none; width: 100%; height: 100%; }
 .overlay { position: absolute; z-index: 1; padding: 8px 12px; border: 1px solid #c2ebe655; border-radius: 9px; background: #0b262de8; color: #dff7ef; }
 #state { top: 14px; left: 14px; }
 #camera { top: 14px; right: 14px; position: absolute; z-index: 1; }
+#axes { position: absolute; z-index: 1; top: 57px; right: 14px; width: 78px; height: 78px; border: 1px solid #c2ebe655; border-radius: 10px; background: #0b262de8; pointer-events: none; }
+#axes line { stroke-width: 2; stroke-linecap: round; }
+#axes text { font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #0b262d; stroke-width: 3px; }
+#axes [data-axis="x"] line { stroke: #ff938a; }
+#axes [data-axis="y"] line { stroke: #a9efaa; }
+#axes [data-axis="z"] line { stroke: #93caff; }
 #status { bottom: 14px; left: 14px; max-width: calc(100% - 28px); pointer-events: none; }
 aside { overflow: auto; border-left: 1px solid var(--line); background: var(--panel); }
 section, details { padding: 15px 16px; border-bottom: 1px solid var(--line); }

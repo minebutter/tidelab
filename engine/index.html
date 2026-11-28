@@ -11,13 +11,19 @@
   <div class="brand"><span class="mark" aria-hidden="true">≈</span><div><h1>Tidelab</h1><small>3D physics sandbox</small></div></div>
   <div class="actions">
     <button class="primary" id="play">Run</button><button id="step">Step</button><button id="rewind">Rewind</button>
-    <button id="save">Save .json</button><button id="load">Load .json</button><input id="file" type="file" accept=".txt,text/plain,application/json" hidden>
+    <button id="save">Save .json</button><button id="load">Load .json</button><input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
   </div>
 </header>
 <main>
   <div id="view" aria-label="3D island viewport">
     <span class="overlay" id="state">Loading scene…</span>
     <button id="camera">Reset camera</button>
+    <svg id="axes" viewBox="0 0 80 80" role="img" aria-label="Camera orientation relative to world X, Y, and Z">
+      <circle cx="40" cy="40" r="3" fill="#dce7e6"/>
+      <g data-axis="x" fill="#ff938a"><line x1="40" y1="40"/><circle r="3"/><text>X</text></g>
+      <g data-axis="y" fill="#a9efaa"><line x1="40" y1="40"/><circle r="3"/><text>Y</text></g>
+      <g data-axis="z" fill="#93caff"><line x1="40" y1="40"/><circle r="3"/><text>Z</text></g>
+    </svg>
     <span class="overlay" id="status" role="status">Drag to orbit · Scroll to zoom · Click to select</span>
   </div>
   <aside aria-label="Level editor">
@@ -36,6 +42,7 @@
       <div class="fields">
         <label>Gravity (m/s²)<input id="gravity" type="number" min="0" max="50" step="any" value="9.81"></label>
         <label>Water (kg/m³)<input id="waterDensity" type="number" min="0" max="20000" step="any" value="1025"></label>
+        <label>Island radius (m)<input id="islandRadius" type="number" min="2" max="100" step="any" value="12"></label>
       </div>
       <div class="actions"><button id="demo">Restore demo</button><button id="clear">Clear objects</button></div>
     </section>
@@ -43,7 +50,7 @@
       <summary>Controls and physics</summary>
       <p>Click an object to select it. While paused, left-drag the selected object across the view. Hold Shift and drag up to move it farther away, or down to bring it closer. Drag elsewhere to orbit, right-drag to pan, and scroll to zoom. Space runs or pauses. Delete removes the selected object.</p>
       <p>Run and Step capture a starting layout. Rewind restores that layout. Save exports the current layout and world settings as plain text. Object positions and rotations are saved. Loaded objects start at rest.</p>
-      <p>Density mode keeps density fixed during resizing. Mass mode keeps mass fixed. Rotation uses degrees about X, Y, and Z. Position refers to each shape’s origin. The water surface is at Y = 0.</p>
+      <p>Density mode keeps density fixed during resizing. Mass mode keeps mass fixed. Rotation uses degrees about X, Y, and Z. Position refers to each shape’s origin. The ragdoll uses its torso as its origin. Its Scale field multiplies every part’s dimensions. The water surface is at Y = 0.</p>
       <p>Buoyancy uses sampled submerged volume, and water drag slows motion. The rendered ripples are decorative. The seabed is at Y = −10.</p>
     </details>
   </aside>
