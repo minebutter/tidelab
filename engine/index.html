@@ -24,6 +24,7 @@
       <g data-axis="y" fill="#a9efaa"><line x1="40" y1="40"/><circle r="3"/><text>Y</text></g>
       <g data-axis="z" fill="#93caff"><line x1="40" y1="40"/><circle r="3"/><text>Z</text></g>
     </svg>
+    <div id="resizeSliders" role="group" aria-label="Resize selected object" hidden></div>
     <span class="overlay" id="status" role="status">Drag to orbit · Scroll to zoom · Click to select</span>
   </div>
   <aside aria-label="Level editor">
@@ -43,6 +44,7 @@
         <label>Gravity (m/s²)<input id="gravity" type="number" min="0" max="50" step="any" value="9.81"></label>
         <label>Water (kg/m³)<input id="waterDensity" type="number" min="0" max="20000" step="any" value="1025"></label>
         <label>Island radius (m)<input id="islandRadius" type="number" min="2" max="100" step="any" value="12"></label>
+        <label class="wide world-toggle"><input id="showResizeSliders" type="checkbox" checked>Show resize sliders</label>
       </div>
       <div class="actions"><button id="demo">Restore demo</button><button id="clear">Clear objects</button></div>
     </section>

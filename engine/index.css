@@ -38,6 +38,26 @@ canvas { display: block; touch-action: none; width: 100%; height: 100%; }
 #axes [data-axis="y"] line { stroke: #a9efaa; }
 #axes [data-axis="z"] line { stroke: #93caff; }
 #status { bottom: 14px; left: 14px; max-width: calc(100% - 28px); pointer-events: none; }
+#resizeSliders {
+  position: absolute;
+  z-index: 2;
+  width: 190px;
+  max-width: calc(100% - 12px);
+  padding: 6px 8px;
+  border: 1px solid #c2ebe655;
+  border-radius: 8px;
+  background: #0b262df2;
+}
+#resizeSliders label {
+  grid-template-columns: 33px minmax(0, 1fr) 46px;
+  align-items: center;
+  min-height: 22px;
+  color: var(--text);
+}
+#resizeSliders input { margin: 0; padding: 0; accent-color: var(--accent); cursor: ew-resize; }
+#resizeSliders output { text-align: right; font-variant-numeric: tabular-nums; }
+.world-toggle { display: flex; align-items: center; gap: 6px; }
+.world-toggle input { width: auto; margin: 0; accent-color: var(--accent); }
 aside { overflow: auto; border-left: 1px solid var(--line); background: var(--panel); }
 section, details { padding: 15px 16px; border-bottom: 1px solid var(--line); }
 h2 { font-size: 15px; margin: 0 0 10px; }

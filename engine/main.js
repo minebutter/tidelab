@@ -17,6 +17,8 @@ function startTidelab() {
   const toRad = Math.PI / 180;
   const timestep = 1 / 60;
   const maxObjects = 150;
+  const minDimension = 0.25;
+  const maxDimension = 10;
   const defaultIslandRadius = 12;
   const maxIslandRadius = 36;
   let islandRadius = defaultIslandRadius;
@@ -343,7 +345,12 @@ function startTidelab() {
   let checkpoint = null;
   let waterDensity = 1025;
   let accumulator = 0;
-  const selectionBox = new THREE.BoxHelper(new THREE.Object3D(), '#ffffff');
+  const selectionBounds = new THREE.Box3();
+  const selectionBox = new THREE.Box3Helper(selectionBounds, '#ffffff');
+  selectionBox.frustumCulled = false;
+  const resizeSliders = $('resizeSliders');
+  const projectedCenter = new THREE.Vector3();
+  const projectedCorner = new THREE.Vector3();
   selectionBox.visible = false;
   scene.add(selectionBox);
 
@@ -506,7 +513,7 @@ function startTidelab() {
     if (!value || !Object.hasOwn(SHAPES, value.type)) throw new Error('Unknown shape.');
     const dimensions = {};
     for (const key of Object.keys(SHAPES[value.type].dimensions)) {
-      dimensions[key] = numberInRange(value.dimensions?.[key], 0.15, 15, key);
+      dimensions[key] = numberInRange(value.dimensions?.[key], minDimension, maxDimension, key);
     }
     if (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 48) throw new Error('Enter a name of 1–48 characters.');
     if (typeof value.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(value.color)) throw new Error('Invalid object color.');
@@ -725,6 +732,7 @@ function startTidelab() {
     $('inspector').hidden = !entry;
     $('fields').replaceChildren();
     $('fields').oninput = null;
+    refreshResizeSliders(entry);
     if (!entry) return;
     const { body, data } = entry;
     field('Name', 'name', { type: 'text', value: data.name, wide: true });
@@ -732,7 +740,7 @@ function startTidelab() {
     field('Color', 'color', { type: 'color', value: data.color });
     field('Mass control', 'mode', { choices: [['density', 'Density'], ['mass', 'Mass']], value: data.mode });
     for (const [key, value] of Object.entries(data.dimensions)) {
-      field(key === 'scale' ? 'Scale (×)' : key[0].toUpperCase() + key.slice(1) + ' (m)', key, { value, min: 0.15, max: 15 });
+      field(dimensionLabel(key), key, { value, min: minDimension, max: maxDimension });
     }
     const density = field('Density (kg/m³)', 'density', { value: data.density, min: 0.00001, max: 10000000000 });
     const mass = field('Mass (kg)', 'mass', { value: data.mass, min: 0.00001, max: 10000000000 });
@@ -762,6 +770,93 @@ function startTidelab() {
     $('fields').oninput = updateReadout;
     updateReadout();
   }
+  function dimensionLabel(key) {
+    return key === 'scale' ? 'Scale (×)' : key[0].toUpperCase() + key.slice(1) + ' (m)';
+  }
+  function refreshResizeSliders(entry) {
+    resizeSliders.replaceChildren();
+    resizeSliders.hidden = true;
+    if (!entry) return;
+    for (const [key, value] of Object.entries(entry.data.dimensions)) {
+      const label = document.createElement('label');
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = minDimension;
+      slider.max = maxDimension;
+      slider.step = 0.01;
+      slider.value = value;
+      slider.setAttribute('aria-label', dimensionLabel(key));
+      const output = document.createElement('output');
+      const unit = key === 'scale' ? '×' : ' m';
+      output.value = rounded(value) + unit;
+      slider.addEventListener('input', () => {
+        resizeSelection(key, slider.valueAsNumber);
+        output.value = slider.valueAsNumber + unit;
+      });
+      label.append(key[0].toUpperCase() + key.slice(1), slider, output);
+      resizeSliders.append(label);
+    }
+  }
+  function resizeSelection(key, size) {
+    const entry = objects.get(selected);
+    const { body, data } = entry;
+    if (data.dimensions[key] === size) return;
+    const rotation = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().copy(body.quaternion), 'XYZ');
+    const resized = validateObject({
+      ...data,
+      dimensions: { ...data.dimensions, [key]: size }
+    });
+    resized.position = [body.position.x, body.position.y, body.position.z];
+    resized.rotation = [rotation.x, rotation.y, rotation.z].map(value => value / toRad);
+    if (data.type === 'ragdoll') resized.limbPose = captureLimbPose(entry);
+    replaceObject(selected, resized, entry);
+    $('inspector').elements[key].value = size;
+    $('fields').oninput();
+  }
+  function replaceObject(id, data, previous) {
+    removeObject(id);
+    addObject(data, id, previous);
+    world.broadphase.dirty = true;
+  }
+  function updateSelectionOverlay() {
+    const entry = objects.get(selected);
+    selectionBox.visible = Boolean(entry);
+    if (!entry) {
+      resizeSliders.hidden = true;
+      return;
+    }
+
+    // Measure transformed vertices so rotating shapes and moving limbs both
+    // affect the bounds. The helper reads this box during rendering.
+    selectionBounds.setFromObject(entry.mesh, true);
+    if (!$('showResizeSliders').checked) {
+      resizeSliders.hidden = true;
+      return;
+    }
+
+    camera.updateMatrixWorld();
+    selectionBounds.getCenter(projectedCenter).project(camera);
+    const { x, y, z } = projectedCenter;
+    resizeSliders.hidden = Math.abs(x) > 1 || Math.abs(y) > 1 || z < -1 || z > 1;
+    if (resizeSliders.hidden || resizeSliders.querySelector('input:active')) return;
+
+    let bottom = y;
+    const { min, max } = selectionBounds;
+    for (const cx of [min.x, max.x]) {
+      for (const cy of [min.y, max.y]) {
+        for (const cz of [min.z, max.z]) {
+          projectedCorner.set(cx, cy, cz).project(camera);
+          if (projectedCorner.z >= -1 && projectedCorner.z <= 1) bottom = Math.min(bottom, projectedCorner.y);
+        }
+      }
+    }
+    const width = view.clientWidth;
+    const height = view.clientHeight;
+    const left = (x + 1) * width / 2 - resizeSliders.offsetWidth / 2;
+    const top = (1 - bottom) * height / 2 + 6;
+    resizeSliders.style.left = clamp(left, 6, width - resizeSliders.offsetWidth - 6) + 'px';
+    resizeSliders.style.top = clamp(top, 6, height - resizeSliders.offsetHeight - 6) + 'px';
+  }
   $('inspector').onsubmit = event => {
     event.preventDefault();
     const entry = objects.get(selected);
@@ -786,8 +881,7 @@ function startTidelab() {
         data.rotation = [euler.x, euler.y, euler.z].map(value => value / toRad);
       }
       if (data.type === 'ragdoll') data.limbPose = captureLimbPose(entry);
-      removeObject(selected);
-      addObject(data, selected, entry);
+      replaceObject(selected, data, entry);
       refreshEditor();
       status('Updated ' + data.name + '.');
     } catch (error) {
@@ -1018,7 +1112,7 @@ function startTidelab() {
       }
     }
     for (const entry of objects.values()) syncMesh(entry);
-    if (objects.has(selected)) selectionBox.setFromObject(objects.get(selected).mesh);
+    updateSelectionOverlay();
     ocean.material.uniforms.time.value = now / 1000;
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
