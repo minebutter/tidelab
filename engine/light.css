@@ -1,0 +1,34 @@
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f3f8f7;
+  --panel: #ffffff;
+  --surface: #edf5f3;
+  --line: #bacdc9;
+  --text: #182e2d;
+  --muted: #496461;
+  --accent: #16674f;
+  --viewport-panel: #f6fcfaed;
+  --viewport-border: #769a91;
+}
+
+[data-theme="light"] .primary { color: #ffffff; }
+[data-theme="light"] .danger { color: #9a3628; }
+[data-theme="light"] .mark { border-color: #9bbfb2; background: #dcefe7; }
+[data-theme="light"] .object[aria-pressed="true"] { background: #d9eee5; }
+
+[data-theme="light"] .overlay,
+[data-theme="light"] #axes,
+[data-theme="light"] #resizeSliders {
+  border-color: var(--viewport-border);
+  background: var(--viewport-panel);
+  color: var(--text);
+}
+
+[data-theme="light"] #axes > circle { fill: #526d68; }
+[data-theme="light"] #axes text { stroke: #f6fcfa; }
+[data-theme="light"] #axes [data-axis="x"] { fill: #a53032; }
+[data-theme="light"] #axes [data-axis="y"] { fill: #267232; }
+[data-theme="light"] #axes [data-axis="z"] { fill: #2b5799; }
+[data-theme="light"] #axes [data-axis="x"] line { stroke: #a53032; }
+[data-theme="light"] #axes [data-axis="y"] line { stroke: #267232; }
+[data-theme="light"] #axes [data-axis="z"] line { stroke: #2b5799; }

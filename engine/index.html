@@ -5,6 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tidelab | 3D Physics Sandbox</title>
 <link rel="stylesheet" href="index.css">
+<link rel="stylesheet" href="light.css">
+<script>
+  (() => {
+    const root = document.documentElement;
+    const storageKey = 'tidelab-theme';
+
+    try {
+      if (localStorage.getItem(storageKey) === 'light') root.dataset.theme = 'light';
+    } catch {
+      // The toggle still works when storage is unavailable.
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const button = document.getElementById('themeToggle');
+      const updateButton = () => {
+        const isLight = root.dataset.theme === 'light';
+        button.textContent = isLight ? '⏾' : '☼';
+        button.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+      };
+
+      updateButton();
+      button.addEventListener('click', () => {
+        root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+        updateButton();
+        try {
+          localStorage.setItem(storageKey, root.dataset.theme);
+        } catch {
+          // Keep the current page theme even if the preference cannot be saved.
+        }
+      });
+    });
+  })();
+</script>
 </head>
 <body>
 <header>
@@ -12,6 +45,7 @@
   <div class="actions">
     <button class="primary" id="play">Run</button><button id="step">Step</button><button id="rewind">Rewind</button>
     <button id="save">Save .json</button><button id="load">Load .json</button><input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+    <button id="themeToggle" type="button" aria-label="Switch to light mode">☼</button>
   </div>
 </header>
 <main>
